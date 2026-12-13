@@ -18,6 +18,8 @@ function args(argv) {
   return result;
 }
 const usage = `Ark Video Studio
+  create --mode cinematic --id song-id --title "Song" --out new-song-dir
+  cinematic <init|prepare|generate|upscale|render|review|seal> [--dir song-dir] [options]
   create --audio song.mp3 --style-prompt 'Dark cinematic typography' --out new-run-directory [--timing words.json] [--lyrics lyrics.txt] [--offset 0] [--duration 10] [--resume]
   references --query 'lineage emerging through space' [--limit 4] [--used id1,id2] [--library path]
   reference-context --project project.json --section id --style-prompt 'brief' --out context-directory
@@ -36,8 +38,13 @@ const usage = `Ark Video Studio
   approve-review --report report.json --reviewer name --scores scores.json --notes 'Review notes'
   review-check --report report.json [--video film.mp4] [--project project.json]`;
 try {
-  const options = args(process.argv.slice(2)), command = options._[0];
-  if (options.help || !command || command === 'help') console.log(usage);
+  const argv = process.argv.slice(2);
+  const options = argv[0] === 'cinematic' ? { _: ['cinematic'] } : args(argv);
+  const command = options._[0];
+  if (command === 'cinematic' || (command === 'create' && options.mode === 'cinematic')) {
+    const { cinematic } = await import('./cinematic/index.mjs');
+    await cinematic(command === 'create' ? ['init', ...argv.slice(1)] : argv.slice(1));
+  } else if (options.help || !command || command === 'help') console.log(usage);
   else if(command==='references'){
     const {loadReferenceLibrary,searchReferences}=await import('./references.mjs');
     const result=options.query?await searchReferences({query:options.query,limit:Number(options.limit??4),usedIds:(options.used??'').split(',').filter(Boolean),duration:options.duration===undefined?undefined:Number(options.duration),libraryRoot:options.library}):await loadReferenceLibrary({libraryRoot:options.library});

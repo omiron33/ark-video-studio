@@ -1,5 +1,7 @@
 # Ark Lyric Studio agent contract
 
+For generative full-song films in Media Studio or an explicit Genesis 23 cinematic treatment, use [ark-cinematic-video](skills/ark-cinematic-video/SKILL.md) and [cinematic mode](docs/CINEMATIC.md). This route takes precedence over the generic song workflow. Choose cuts and silent, sung or conversational performances from the song and story. Keep code-only films, Shorts, story videos and reels on their existing routes.
+
 The new engine is `engine/`; old Python renderers and original v1–v3 outputs are historical source and must not be overwritten as a side effect of new work.
 
 For the complete song-to-video workflow, load [skills/ark-song-video/SKILL.md](skills/ark-song-video/SKILL.md) (installed on this Mac as `ark-song-video`). **Every new video starts with private Genesis Site song intake, actual visual-reference inspection, and four GPT Image theme mockup images in one numbered contact sheet. Wait for Shane's explicit choice before any animation authoring, HTML build, production assets or preview/movie render.** These are generated still-image concepts, not four video builds. Intake, analysis, reference inspection and mockup images may proceed before the choice. General autonomy does not bypass this user-requested gate; only an explicit later waiver can. Preserve the choice for routine edits to that video.

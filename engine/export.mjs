@@ -96,6 +96,9 @@ export async function renderProject({ projectPath, outPath, sectionId, scale = 1
   if (!projectPath || !outPath) throw new Error('render requires projectPath and outPath');
   const startedAt = new Date().toISOString(), started = performance.now();
   const loaded = await loadProject(projectPath);
+  if (loaded.project.creation?.workflow === 'cinematic') {
+    throw new Error('Use cinematic render --dir <song-directory> to composite the selected takes.');
+  }
   const { project, manifestPath } = loaded;
   const output = path.resolve(outPath);
   if (path.extname(output).toLowerCase() !== '.mp4') throw new Error('Output must use the .mp4 extension');

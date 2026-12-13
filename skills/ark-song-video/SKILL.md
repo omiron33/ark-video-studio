@@ -5,6 +5,8 @@ description: Create or revise Shane's Ark Bible lyric videos from a supplied son
 
 # Ark song to video
 
+For generative full-song films in Media Studio or an explicit Genesis 23 cinematic treatment, use [ark-cinematic-video](../ark-cinematic-video/SKILL.md) and [cinematic mode](../../docs/CINEMATIC.md). This route takes precedence over the generic song workflow. Choose cuts and silent, sung or conversational performances from the song and story. Keep code-only films, Shorts, story videos and reels on their existing routes.
+
 Use the existing engine and the song's story to make a lyric-led film. On this Mac the canonical checkout is `/Volumes/Code/ark-video-studio`; the existing `/Users/shanefisher/storybook/ark-video` checkout also exists. Inspect the active checkout's instructions and state before changing it. Do not overwrite accepted films or authored manifests. Keep revisions and experiments separate; edit only the requested sections and reuse valid section caches.
 
 ## Intake before themes

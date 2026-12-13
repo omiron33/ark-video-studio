@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ark Cinematic Song Films"
+  short_description: "Make generative song films for Media Studio"
+  default_prompt: "Use $ark-cinematic-video to make a cinematic full-song film for Media Studio."
