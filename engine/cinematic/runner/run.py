@@ -50,7 +50,7 @@ def validate(shot):
     path = Path("graphs", key + ".json")
     require(shot["graph"] == str(path) and sha(path) == shot["graphHash"], f"{key}: changed graph")
     graph = read(path)
-    sung = bool(shot.get("singer"))
+    sung = bool(shot.get("singer")) and shot.get("performance", {}).get("sync", "synced") == "synced"
     require(sung == (shot["tool"] == "fasth3-audiodrive") == ("40" in graph) == ("41" in graph),
             f"{key}: check singer, guide and H3 variant")
     if sung:

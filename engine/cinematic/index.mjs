@@ -36,7 +36,7 @@ async function init(args) {
   const base = {title:v.title, kind:'song-film', mode:'cinematic'};
   await atomicJson(join(root,'film.json'), {...base, scenes:[]});
   await atomicJson(join(root,'brief.json'), {...base, project:v.id, public_product:false,
-    direction:{look:'',inspiration:[]}, performance:{mode:'silent'}, cast:{}, shots:[]});
+    direction:{look:'',inspiration:[]}, singingSync:'synced', performance:{mode:'silent'}, cast:{}, shots:[]});
   await atomicJson(join(root,'package.json'), {name:v.id.toLowerCase(), private:true, type:'module',
     engines:{node:'>=22'}, dependencies:{'@napi-rs/canvas':'1.0.9'},
     scripts:{prepareFilm:'python3 -B cinema.py prepare',render:'python3 -B cinema.py render'}});

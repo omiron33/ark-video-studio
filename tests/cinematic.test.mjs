@@ -150,3 +150,31 @@ test('gauntlet receipt binds both revisions and selected UHD files', () => {
   assembly.sources[0].sha256='changed';
   assert.throws(()=>bindAssembly(assembly,plan,before,after),/UHD selection/);
 });
+
+test('free singing needs no stem, keeps the lyric and permits a synced override', async t => {
+  const {brief,actor,put,get,run,reject,wav} = await fixture(t);
+  assert.equal(brief.singingSync,'synced');
+  brief.performance = {mode:'sing',performer:actor};
+  brief.singingSync = 'unsynced';
+  brief.shots[2].performance = {mode:'silent'};
+  await put('brief.json',brief);
+  run('prepare');
+  const shot = (await get('shot-plan.json')).shots[0];
+  assert.equal(shot.singer,actor);
+  assert.equal(shot.tool,'fasth3-omni');
+  assert.equal(shot.vocalHash,undefined);
+  const graph = await get(shot.graph);
+  assert.equal(graph['40'],undefined);
+  assert.equal(graph['41'],undefined);
+  assert.match(graph['8'].inputs.prompt,/Neighbor visibly sings.*Word0/);
+  brief.shots[1].performance = {...brief.performance,sync:'synced'};
+  await put('brief.json',brief);
+  reject(/voice.wav/,'prepare');
+  await put('inputs/voice.wav',wav);
+  run('prepare');
+  assert.deepEqual((await get('shot-plan.json')).shots.slice(0,3).map(s=>s.tool),
+    ['fasth3-omni','fasth3-audiodrive','fasth3-omni']);
+  brief.shots[1].performance.sync = 'no';
+  await put('brief.json',brief);
+  reject(/synced or unsynced/,'prepare');
+});

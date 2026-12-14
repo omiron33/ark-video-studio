@@ -86,9 +86,16 @@ def lyrics(cues, duration):
     return words, ('\n'.join(sung) + '\n').encode()
 
 
-def performance(default, row, cues):
+def check_sync(spec):
+    if 'sync' in spec:
+        require(spec['mode'] == 'sing', 'Only singing can set sync')
+        require(spec['sync'] in ('synced', 'unsynced'), 'Use synced or unsynced for sync')
+
+
+def performance(default, row, cues, singing_sync):
     # Speech is visual acting. Only an explicit singing performance gets AudioDrive.
     spec = row.get('performance', default)
+    check_sync(spec)
     mode = spec['mode']
     require(mode in ('silent', 'sing', 'speak'), 'Performance must be silent, sing or speak')
     require(not ('singer' in row or 'speaker' in row), 'Set performance.mode and performance.performer')
@@ -100,7 +107,7 @@ def performance(default, row, cues):
     line = ' '.join(cues[i]['text'] for i in row['cues'])
     if mode == 'sing':
         require(not spec.get('text'), 'Singing always follows the timed canonical words')
-        return dict(mode=mode, performer=who)
+        return dict(mode=mode, performer=who, sync=spec.get('sync', singing_sync))
     line = spec.get('text', line)
     require(isinstance(line, str) and line.strip(), f"{row['id']}: provide words for the speaker")
     return dict(mode=mode, performer=who, text=line)
@@ -122,7 +129,7 @@ def graph(plan, shot, cues):
               f"{plan['direction']['look']}. Preserve faces, clothing and setting in <Picture 1>. "
               f"{people}. {shot['prompt']} End state: {shot['outcome']}. "
               'Natural physical movement. No cuts, subtitles or lettering. ')
-    if shot['singer']:
+    if shot['tool'] == 'fasth3-audiodrive':
         line = ' '.join(cues[i]['text'] for i in shot['cues'])
         prompt += (f"Only {shot['singer']} sings the precise melody in <Audio 1>. "
                    'Match lips and jaw to each syllable, sustain vowels and relax on pauses. '
@@ -134,6 +141,11 @@ def graph(plan, shot, cues):
                        inputs=dict(av_latent=['8', 1], source_audio=['40', 0], audio_vae=['4', 0]))
         g['13']['inputs']['latent_image'] = ['41', 0]
         g['16']['inputs']['audio'] = ['41', 1]
+    elif shot['singer']:
+        line = ' '.join(cues[i]['text'] for i in shot['cues'])
+        prompt += (f"Only {shot['singer']} visibly sings this phrase freely: “{line}” "
+                   'Natural breaths and sustained vowels. The other people keep their mouths closed.'
+                   '\n\noverall_soundscape: Solo singing.')
     elif shot['performance']['mode'] == 'speak':
         acting = shot['performance']
         prompt += (f"Only {acting['performer']} visibly speaks these words to the listener: “{acting['text']}” "
@@ -173,7 +185,11 @@ def compile_plan():
     default = brief.get('performance', {'mode': 'silent'})
     require(default['mode'] in ('silent', 'sing', 'speak'), 'Unknown default performance')
     require('text' not in default, 'Specify individual spoken lines on their shots')
-    if any(x.get('performance', default)['mode'] == 'sing' for x in brief['shots']):
+    check_sync(default)
+    singing_sync = brief.get('singingSync', 'synced')
+    require(singing_sync in ('synced', 'unsynced'), 'Use synced or unsynced for singingSync')
+    if any(spec['mode'] == 'sing' and spec.get('sync', singing_sync) == 'synced'
+           for spec in (x.get('performance', default) for x in brief['shots'])):
         require(pcm('inputs/voice.wav') == samples, 'Isolated vocal must share the full master clock')
         source.update(isolatedSinging='inputs/voice.wav', isolatedSha256=sha('inputs/voice.wav'))
     cast = brief['cast']
@@ -208,14 +224,15 @@ def compile_plan():
         require(all(type(i) is int and 0 <= i < len(cues) and cues[i]['in'] < end/FPS
                     and cues[i]['out'] > start/FPS for i in indices), f'{key}: cue outside shot')
         assigned.extend(indices)
-        acting = performance(default, row, cues)
+        acting = performance(default, row, cues, singing_sync)
+        guided = acting.get('sync') == 'synced'
         singer = acting.get('performer') if acting['mode'] == 'sing' else None
         shot = {k: row[k] for k in ('id','frames','ref','cast','cues','story','prompt','outcome','provenance','seed','side')}
         if 'framing' in row:
             shot['framing'] = row['framing']
-        shot.update(kind='video', performance=acting, tool=TOOLS[bool(singer)], status='planned',
-                    rules=['PLAN-01','GPU-01','OUTPUT-01','IMAGE-05','VIDEO-04','QA-01'] + (['VIDEO-02'] if singer else []),
-                    workflow='FastH3 INT8, 8 steps, SOL tau 1.3, FF chunks 8, tiled VAE' + (' + AudioDrive' if singer else ''),
+        shot.update(kind='video', performance=acting, tool=TOOLS[guided], status='planned',
+                    rules=['PLAN-01','GPU-01','OUTPUT-01','IMAGE-05','VIDEO-04','QA-01'] + (['VIDEO-02'] if guided else []),
+                    workflow='FastH3 INT8, 8 steps, SOL tau 1.3, FF chunks 8, tiled VAE' + (' + AudioDrive' if guided else ''),
                     width=1920, height=1088, fps=FPS, startFrame=start, sample=start*SPF,
                     sourceTime=start/FPS, duration_seconds=frames/FPS, latencySamples=0,
                     native=5+17*max(7, math.ceil((frames-5)/17)), singer=singer,
@@ -226,6 +243,7 @@ def compile_plan():
             require(indices and all(not cues[i].get('unsung') and any(
                     start/FPS < w['end'] and end/FPS > w['start'] for w in cues[i]['words'])
                     for i in indices), f'{key}: singer needs audible words inside the shot')
+        if guided:
             guide = f'inputs/{key}-sing.wav'
             count = min(samples - start*SPF, frames*SPF)
             files[guide] = slice_guide(start*SPF, count)
