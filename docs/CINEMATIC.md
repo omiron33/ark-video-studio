@@ -94,3 +94,42 @@ node "$CLI" approve-review --report out/gauntlet/review.json --reviewer "$REVIEW
 Run `node "$CLI" cinematic seal` to bind the independent visual verdict and machine audio pass to the reviewed edition. This creates no publication approval.
 
 For an authorized Studio project, `node studio.mjs link` attaches progress. After sealing, `node studio.mjs register` registers the exact pending edition and verifies the receipt. Neither command publishes. Keep Photos, private review delivery and public release verification separate.
+
+## Editorial review for new cinematic projects
+
+Use the following commands from a newly initialized film. The equivalent standalone commands start with `python3 -B cinema.py`. Reports live under private `out/`. Nothing here changes the directed cut, approves a take, submits a job or publishes. Existing standalone projects keep their own runtime.
+
+### Before spending GPU time
+
+Run `node "$CLI" cinematic direct` on a draft brief before preparing the references. It needs only a nonempty shot list with IDs and positive frame lengths. It uses the original mix and aligned cues when present. `prepare` refreshes `out/direction.json`. Read the flagged shot IDs, frame windows, exception reasons and suggested checks. Check cuts against the actual song. Window RMS describes relative loudness and cannot identify beats, emotional intent or vocal sync.
+
+The optional per-shot `editorial` object makes the director's choices explicit. For example, a shot can describe a handoff and deliberate stillness.
+
+```json
+{
+  "editorial": {
+    "intent": "The guest accepts the invitation",
+    "scale": "detail", "camera": "static", "light": "flame",
+    "hero": true, "cut": "match",
+    "enter": {"cup": "host"}, "exit": {"cup": "guest"},
+    "reason": "The held note lasts until the guest takes the cup"
+  }
+}
+```
+
+Unspecified scale, camera and light can be inferred from simple English prompt cues. Unknowns remain unknown. Check runs of similar duration, scale, lighting, camera direction or repeated outcomes, missing intent, hero contrast, sustained syllables and abrupt changes in shared state keys. Use the same state names and values across cuts. A reason records a motivated choice and exempts a hold from the low-motion penalty. Repetition can be intentional.
+
+### Compare real footage
+
+Use Python with NumPy and OpenCV including FFmpeg and the bundled face cascade (for example `pip install numpy opencv-python-headless` in the project environment). No model downloads or cloud service. The standard-library direction check works independently. Automatic analysis reports unavailability on stderr without failing a completed GPU job. Disregard older evidence after an error. Run the explicit command to diagnose it.
+
+- `node "$CLI" cinematic takes` reads the prepared cut. Successful live generation, HD acceptance, check and render refresh this analysis. Read `out/takes.json` before upscaling. Inspect excluded, missing or failed takes and watch the cuts. The report records mean frame changes, visual near-duplicates, boundary differences and each candidate's score. A gap breaks the sequence. Preserve every original ID, graph and receipt.
+- To compare alternate takes, put a private map in `inputs/takes.json`. Outer keys are current shot IDs. Inner keys name existing native takes in this film. Pin every alternative and rating to its full clip SHA-256. For example, `{"reply":{"reply":{"sha256":"…","rating":8},"reply-b":{"sha256":"…","rating":9},"reply-c":{"sha256":"…","reject":true}}}`. Only nominate alternatives that perform the same beat, role and words. Ratings range from 0 to 10 and default to 5. Set `reject` to exclude a failed performance. A mismatched receipt, graph, guide or duration also excludes a take.
+- The editor chooses a suggested path across each available run. It weighs ratings, existing HD review, near-still footage and both sides of each cut. The incoming shot's `cut` may favor `match`, `contrast` or the default `normal`. The sequence score is the best total achievable with that candidate included. Scores compare alternatives within a run. To use an alternative, direct the new selection in a new edition and follow the usual preparation and review process.
+- `out/visual-index.json` retains only selected clips with a matching positive HD review. Use `cinematic recall --image inputs/angle.png --query guest --limit 3` with either or both arguments. By default this searches the current index. Repeat `--library /path/to/out/visual-index.json` on `recall` or `takes` to search or compare explicitly chosen private snapshots across films. Regenerate source indexes after edits. Images are compared against five sampled frames using color layout, edges and palette. Text matches story, outcome and cast words. These signals cannot establish actor identity, physical continuity, correct acting or creative approval. No project directories are scanned.
+
+### Vertical excerpts
+
+For a clean 9:16 alternative edit, run `node "$CLI" cinematic portrait --first first-id --last last-id` with inclusive shot IDs. Omit the range for the full film. The tracker samples frontal faces every four frames, smooths motion within each shot, flags clipping and falls back to center with a warning. For off-axis faces, props and group shots, set `editorial.focus` to increasing pairs of local frame and normalized horizontal center, for example `[[0,0.3],[35,0.65]]`. Author this before preparation. Review the track and all warnings.
+
+`out/portrait.json` gives offsets, source hashes, caption windows and an FFmpeg argument array in `export.argv` for the project root. `out/portrait.ffgraph` assembles clean native takes at 1080 × 1920 with the exact original mix excerpt. `out/portrait.srt` carries the excerpt's retimed lyrics separately. Use a recent FFmpeg supporting `-/filter_complex`. The command prepares these files only. Check the hashes and reviewed status before using the array in an authorized render. It targets `out/portrait.mp4` without overwrite. Landscape grades, reframes and burned-in type are not inherited. Review caption layout, shot continuity and the resulting encode separately. Keep Media Studio's existing clip and publication process.

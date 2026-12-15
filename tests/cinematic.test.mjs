@@ -178,3 +178,79 @@ test('free singing needs no stem, keeps the lyric and permits a synced override'
   await put('brief.json',brief);
   reject(/synced or unsynced/,'prepare');
 });
+
+test('direct works before references, prepare refreshes advice without changing the cut', async t => {
+  const {brief,run,put,get} = await fixture(t,[120,124,122,118,122,121]);
+  for (const s of brief.shots) s.prompt='Locked wide shot in sunlight';
+  brief.shots[0].editorial={exit:{cup:'host'},reason:'Ritual'};
+  brief.shots[1].editorial={enter:{cup:'guest'}};
+  await put('brief.json',brief);
+  run('direct');
+  const d=await get('out/direction.json');
+  const codes=d.notes.map(n=>n.code);
+  for (const code of ['pace','scale','camera','light','outcome','continuity','peak']) assert.ok(codes.includes(code));
+  assert.equal(d.notes.find(n=>n.code==='pace').endFrame,d.frames);
+  assert.deepEqual(d.notes.find(n=>n.code==='pace').reasons,['Ritual']);
+  assert.ok(d.shots.every(s=>Number.isFinite(s.mixDbFS)));
+  brief.shots[2].editorial={hero:true,scale:'detail'};
+  await put('brief.json',brief);
+  run('prepare');
+  assert.equal((await get('out/direction.json')).shots[2].scale,'detail');
+  assert.deepEqual(await get('brief.json'),brief);
+  run('verify');
+});
+
+test('review real footage and alternatives, preserve approvals and reject changed bytes', async t => {
+  const cv=spawnSync(process.env.ARK_PYTHON || 'python3',['-c','import cv2, numpy']);
+  if (cv.status) return t.skip('OpenCV unavailable');
+  const {root,brief,run,get,put,reject}=await fixture(t,[175,175,175]);
+  brief.shots[0].editorial={focus:[[0,.15],[174,.83]]};
+  await put('brief.json',brief);
+  run('prepare');
+  const plan=await get('shot-plan.json');
+  const media=async name=>readFile(new URL('../projects/psalm23-present-day/assets/video/'+name+'.mp4',import.meta.url));
+  const a=await media('jesus-with-people'), b=await media('jesus-with-people-v2');
+  for (const [id,bytes] of [['s0',a],['s1',a],['s2',a],['alt',b]]) {
+    const s=plan.shots.find(s=>s.id===id) || plan.shots[1];
+    if(id==='alt') await put('graphs/alt.json',await readFile(join(root,s.graph)));
+    await put('clips/'+id+'.mp4',bytes);
+    await put('out/'+id+'-render.json',{id,file:'clips/'+id+'.mp4',sha256:digest(bytes),graph:s.graphHash});
+  }
+  await put('inputs/takes.json',{s1:{alt:{sha256:digest(b),rating:4,reject:true}}});
+  run('takes');
+  assert.equal((await get('out/takes.json')).recommendations[1].suggested,'s1');
+  await put('inputs/takes.json',{s1:{alt:{sha256:digest(b),rating:4}}});
+  run('takes');
+  const report=await get('out/takes.json');
+  assert.equal(report.recommendations[1].suggested,'alt');
+  assert.ok(report.notes.some(n=>n.code==='similar'));
+  assert.equal((await get('out/visual-index.json')).items.length,0);
+  run('accept-hd','s0','--sha256',digest(a),'--notes','Synthetic test receipt');
+  assert.deepEqual(JSON.parse(run('recall','--query','Neighbor')).map(r=>r.shot),['s0']);
+  assert.equal(JSON.parse(run('recall','--image','inputs/anchor.png'))[0].sha256,digest(a));
+  run('portrait');
+  const portrait=await get('out/portrait.json');
+  const shot=portrait.shots[0];
+  assert.equal(shot.source,'focus');
+  assert.ok(shot.offsets[174]>shot.offsets[0]);
+  assert.equal(portrait.captions[1].startFrame,175);
+  assert.ok(shot.offsets.every(x=>x%2===0 && x>=0 && x+shot.cropWidth<=960));
+  assert.deepEqual(await get('brief.json'),brief);
+  run('portrait','--first','s1','--last','s2');
+  const {argv,firstFrame,endFrame}= (await get('out/portrait.json')).export;
+  assert.deepEqual([firstFrame,endFrame],[175,525]);
+  assert.match(await readFile(join(root,'out/portrait.srt'),'utf8'),/^1\n00:00:00,000 --> .*\nWord1/);
+  const probe=spawnSync(argv[0],['-v','error',...argv.slice(1,argv.indexOf('-r')),
+    '-frames:v','2','-f','null','-'],{cwd:root,encoding:'utf8',timeout:10000});
+  assert.equal(probe.status,0,probe.stderr);
+  const other=await get('out/visual-index.json');
+  other.items[0].project='other-film';
+  await put('inputs/other.json',other);
+  run('takes','--library','inputs/other.json');
+  assert.ok((await get('out/takes.json')).notes.some(n=>n.code==='library-match'));
+  await put('clips/s0.mp4',b);
+  run('takes');
+  assert.equal((await get('out/visual-index.json')).items.length,0);
+  assert.ok((await get('out/takes.json')).excluded.some(x=>x.take==='s0'));
+  reject(/Missing or excluded/,'portrait');
+});

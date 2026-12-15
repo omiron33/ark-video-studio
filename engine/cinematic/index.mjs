@@ -8,6 +8,10 @@ import { atomicJson, fileHash } from '../project.mjs';
 const help = `Ark cinematic · full song films
   cinematic init --out new-song-dir --id song-id --title "Song"
   cinematic <clock|prepare|verify|layout|check|status> --dir song-dir
+  cinematic direct --dir song-dir     (advisory before generation, no references needed)
+  cinematic takes --dir song-dir [--library other/out/visual-index.json ...]
+  cinematic recall --dir song-dir [--image frame.png] [--query words] [--library index.json ...]
+  cinematic portrait --dir song-dir [--first ID --last ID]   (9:16 clean-take filters and caption timing)
   cinematic generate|upscale --dir song-dir [take IDs...] [--dry-run]
   cinematic accept-hd --dir song-dir ID --sha256 HASH --notes "Decoded observations"
   cinematic render|review|seal --dir song-dir
@@ -22,7 +26,7 @@ async function init(args) {
   const root = resolve(v.out);
   await mkdir(root); // Never overwrite a directed cut, even if it looks unfinished.
   for (const d of ['inputs','out','graphs','clips','uhd']) await mkdir(join(root,d));
-  for (const f of ['plan.py','cinema.py','studio.mjs','STUDIO.md','h3.json','runner','compositor','LICENSE']) {
+  for (const f of ['plan.py','cinema.py','direction.py','editorial.py','vision.py','studio.mjs','STUDIO.md','h3.json','runner','compositor','LICENSE']) {
     await cp(new URL(f, import.meta.url), join(root,f), {
       recursive: true, filter: src => !/(?:__pycache__|\/test_[^/]+\.py$|\.pyc$)/.test(src)
     });
@@ -140,7 +144,7 @@ export async function cinematic(argv) {
   if (at !== -1 && !argv[at+1]) throw Error(help);
   const root = resolve(at === -1 ? '.' : argv.splice(at,2)[1]);
   await access(join(root,'cinema.py'));
-  if (!['clock','prepare','verify','layout','check','generate','upscale','status','accept-hd','render','review','seal'].includes(stage))
+  if (!['clock','direct','takes','recall','portrait','prepare','verify','layout','check','generate','upscale','status','accept-hd','render','review','seal'].includes(stage))
     throw Error(help);
   if (!['render','review','seal'].includes(stage)) return execute(root,[stage,...argv]);
   if (argv.length) throw Error(help);

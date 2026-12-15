@@ -8,6 +8,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+import editorial
 from plan import compile_plan, data, pcm, read, require, safe, sha, SPF, FPS
 
 
@@ -86,13 +87,23 @@ def review_hd(plan, key, digest, notes):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='action', required=True)
-    for name in ('clock','prepare','verify','layout','check','render','status'):
+    for name in ('clock','direct','prepare','verify','layout','check','render','status'):
         sub.add_parser(name)
     for name in ('generate','upscale'):
         stage = sub.add_parser(name)
         stage.add_argument('ids', nargs='*')
         stage.add_argument('--dry-run', action='store_true')
         stage.add_argument('--release-cache', action='store_true')
+    portrait = sub.add_parser('portrait')
+    portrait.add_argument('--first')
+    portrait.add_argument('--last')
+    takes = sub.add_parser('takes')
+    takes.add_argument('--library', action='append', default=[])
+    search = sub.add_parser('recall')
+    search.add_argument('--library', action='append')
+    search.add_argument('--image')
+    search.add_argument('--query', default='')
+    search.add_argument('--limit', type=int, default=5)
     hd = sub.add_parser('accept-hd', help='Record an actual decoded visual review before upscale')
     hd.add_argument('id')
     hd.add_argument('--sha256', required=True)
@@ -108,13 +119,34 @@ def main():
     if a.action in ('generate','upscale','status'):
         compile_or_verify(False)
         run(sys.executable, '-B','runner/run.py', *sys.argv[1:])
+        if a.action == 'generate' and not a.dry_run:
+            def refresh():
+                with Path('out/cinematic.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    editorial.assess(compile_or_verify(False), write)
+            editorial.automatic(refresh)
         return
     Path('out').mkdir(exist_ok=True)
     with Path('out/cinematic.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if a.action == 'direct':
+            return editorial.direct(write)
+        if a.action == 'recall':
+            from vision import recall
+            print(json.dumps(recall(a.library or ['out/visual-index.json'], a.image, a.query, a.limit), indent=2))
+            return
         plan = compile_or_verify(a.action == 'prepare')
+        if a.action == 'prepare':
+            editorial.automatic(editorial.direct, write)
+        if a.action == 'takes':
+            return editorial.assess(plan, write, a.library)
+        if a.action == 'portrait':
+            return editorial.assess(plan, write, vertical=True, first=a.first, last=a.last)
         if a.action == 'accept-hd':
             review_hd(plan, a.id, a.sha256, a.notes)
+            editorial.automatic(editorial.assess, plan, write)
+        if a.action in ('check', 'render'):
+            editorial.automatic(editorial.assess, plan, write)
         if a.action in ('layout','check','render'):
             run(sys.executable, '-B', 'compositor/edit.py', *([] if a.action=='render' else ['--'+a.action]))
 
@@ -122,5 +154,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (KeyError, IndexError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as e:
+    except (ImportError, KeyError, IndexError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as e:
         sys.exit(f'Cinematic {type(e).__name__}: {e}')
